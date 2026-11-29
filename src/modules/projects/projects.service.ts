@@ -11,6 +11,8 @@ import { ProjectSkill } from "./entities/project-skill.entity";
 import { Skill } from "@/modules/profiles/entities/skill.entity";
 import { User } from "@/modules/users/entities/user.entity";
 import { CreateProjectDto } from "./dto/create-project.dto";
+import { ProjectStatus } from "./enums/project-status.enum";
+import { ProjectType } from "./enums/project-type.enum";
 
 @Injectable()
 export class ProjectsService {

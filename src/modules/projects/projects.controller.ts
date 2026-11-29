@@ -2,7 +2,9 @@
 import {
   Body,
   Controller,
+  Get,
   Post,
+  Query,
   UseGuards,
 } from "@nestjs/common";
 
@@ -28,5 +30,27 @@ export class ProjectsController {
     @Body() dto: CreateProjectDto,
   ) {
     return this.projectsService.create(user.id, dto);
+  }
+
+  @Get()
+  findAll(
+    @Query()
+    query: {
+      page?: string;
+      limit?: string;
+      status?: string;
+      projectType?: string;
+      search?: string;
+    },
+  ) {
+    return (this.projectsService as unknown as {
+      findAll: (query: {
+        page?: string;
+        limit?: string;
+        status?: string;
+        projectType?: string;
+        search?: string;
+      }) => unknown;
+    }).findAll(query);
   }
 }
