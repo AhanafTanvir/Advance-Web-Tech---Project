@@ -52,13 +52,35 @@ export class OrganizationsController {
     @Post(':id/members')
     @UseGuards(JwtGuard)
     @ApiBearerAuth()
-    @ApiOperation({summary: "Add a member to an organization (Owner/Admin only)."})
+    @ApiOperation({summary: "Add a member to an organization (Admin only)."})
     addMember(
         @Param('id', ParseUUIDPipe) id: string,
         @Body() dto: AddMemberDto,
         @Req() req: {user: AuthUser})
     {
         return this.organizationsService.addMember(id, dto, req.user.id, req.user.roles);
+    }
+
+    @Post(':id/verification')
+    @UseGuards(JwtGuard)
+    @ApiBearerAuth()
+    @ApiOperation({summary: "Request verification for an organization (Owner/Admin only)."})
+    requestVerification(
+        @Param('id', ParseUUIDPipe) id: string,
+        @Req() req: {user: AuthUser})
+    {
+        return this.organizationsService.requestVerification(id, req.user.id, req.user.roles);
+    }
+
+    @Get(':id/verification')
+    @UseGuards(JwtGuard)
+    @ApiBearerAuth()
+    @ApiOperation({summary: "Get the latest verification request for an organization (Owner/Admin only)."})
+    getVerification(
+        @Param('id', ParseUUIDPipe) id: string,
+        @Req() req: {user: AuthUser})
+    {
+        return this.organizationsService.getVerification(id, req.user.id, req.user.roles);
     }
 
     @Patch(':id/verify')
@@ -68,6 +90,18 @@ export class OrganizationsController {
     @ApiOperation({summary: "Verify a specific organization by ID."})
     verify(@Param('id', ParseUUIDPipe)id: string){
         return this.organizationsService.verify(id);
+    }
+
+    @Delete(':id/members/:userId')
+    @UseGuards(JwtGuard)
+    @ApiBearerAuth()
+    @ApiOperation({summary: "Remove a member from an organization."})
+    removeMember(
+        @Param('id', ParseUUIDPipe) id: string,
+        @Param('userId', ParseUUIDPipe) userId: string,
+        @Req() req: {user: AuthUser})
+    {
+        return this.organizationsService.removeMember(id, userId, req.user.id, req.user.roles);
     }
 
     @Delete(':id')

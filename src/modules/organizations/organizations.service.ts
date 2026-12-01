@@ -9,6 +9,10 @@ import {
 import { CreateOrganizationDto } from "./dto/create-organization.dto";
 import { UpdateOrganizationDto } from "./dto/update-organization.dto";
 import { AddMemberDto } from "./dto/add-member.dto";
+import {
+  OrganizationVerificationRequest,
+  VerificationStatus,
+} from "./entities/organization-verification-request.entity";
 import { User } from "../users/entities/user.entity";
 import { UsersService } from "../users/users.service";
 import { Role } from "@/src/common/enums/role.enum";
@@ -21,6 +25,9 @@ export class OrganizationsService {
 
     @InjectRepository(OrganizationMembership)
     private readonly membershipRepository: Repository<OrganizationMembership>,
+
+    @InjectRepository(OrganizationVerificationRequest)
+    private readonly verificationRepository: Repository<OrganizationVerificationRequest>,
 
     private readonly usersService: UsersService,
 
@@ -79,6 +86,18 @@ export class OrganizationsService {
     if (!org.isVerified) {
       org.isVerified = true;
       await this.orgRepository.save(org);
+    }
+
+    const latestRequest = await this.verificationRepository.findOne({
+      where: {
+        organizationId: id,
+        status: VerificationStatus.PENDING,
+      },
+      order: { createdAt: "DESC" },
+    });
+    if (latestRequest) {
+      latestRequest.status = VerificationStatus.APPROVED;
+      await this.verificationRepository.save(latestRequest);
     }
 
     return org;
@@ -160,6 +179,115 @@ export class OrganizationsService {
         createdAt: saved.createdAt,
       },
     };
+  }
+
+  async removeMember(
+    id: string,
+    userId: string,
+    actorId: string,
+    actorRoles: string[],
+  ) {
+    await this.findOne(id);
+
+    const isAdmin = actorRoles.includes(Role.ADMIN);
+    const isOwner = await this.isOrgOwner(actorId, id);
+    if (!isAdmin && !isOwner) {
+      throw new ForbiddenException(
+        `You do not have permission to remove members from this organization`,
+      );
+    }
+
+    const membership = await this.membershipRepository.findOne({
+      where: {
+        userId: userId,
+        organizationId: id,
+      },
+    });
+    if (!membership) {
+      throw new NotFoundException(`Membership not found`);
+    }
+
+    if (membership.role === MembershipRole.OWNER && !isAdmin) {
+      throw new ForbiddenException(
+        `Only an administrator can remove an organization owner`,
+      );
+    }
+
+    await this.membershipRepository.delete(membership.id);
+
+    return {
+      message: "Member removed successfully",
+      membership: {
+        id: membership.id,
+        userId: membership.userId,
+        organizationId: membership.organizationId,
+        role: membership.role,
+      },
+    };
+  }
+
+  async requestVerification(
+    id: string,
+    actorId: string,
+    actorRoles: string[],
+  ) {
+    await this.findOne(id);
+
+    const isAdmin = actorRoles.includes(Role.ADMIN);
+    const isOwner = await this.isOrgOwner(actorId, id);
+    if (!isAdmin && !isOwner) {
+      throw new ForbiddenException(
+        `You do not have permission to request verification for this organization`,
+      );
+    }
+
+    const pendingRequest = await this.verificationRepository.findOne({
+      where: {
+        organizationId: id,
+        status: VerificationStatus.PENDING,
+      },
+    });
+    if (pendingRequest) {
+      throw new ConflictException(
+        `A verification request is already pending for this organization`,
+      );
+    }
+
+    const verificationRequest = this.verificationRepository.create({
+      organizationId: id,
+      requestedById: actorId,
+      status: VerificationStatus.PENDING,
+    });
+
+    return await this.verificationRepository.save(verificationRequest);
+  }
+
+  async getVerification(
+    id: string,
+    actorId: string,
+    actorRoles: string[],
+  ) {
+    await this.findOne(id);
+
+    const isAdmin = actorRoles.includes(Role.ADMIN);
+    const isOwner = await this.isOrgOwner(actorId, id);
+    if (!isAdmin && !isOwner) {
+      throw new ForbiddenException(
+        `You do not have permission to view verification requests for this organization`,
+      );
+    }
+
+    const verificationRequest = await this.verificationRepository.findOne({
+      where: { organizationId: id },
+      order: { createdAt: "DESC" },
+    });
+    if (!verificationRequest) {
+      throw new NotFoundException(
+        `No verification request found for this organization`,
+      );
+    }
+
+    return verificationRequest;
   }
 
   async isOrgOwner(userId: string, orgId: string): Promise<boolean> {
