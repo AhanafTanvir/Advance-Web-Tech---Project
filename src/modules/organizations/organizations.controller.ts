@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query
 import { OrganizationsService } from "./organizations.service";
 import { CreateOrganizationDto } from "./dto/create-organization.dto";
 import { UpdateOrganizationDto } from "./dto/update-organization.dto";
+import { AddMemberDto } from "./dto/add-member.dto";
 import { JwtGuard, RolesGuard } from "@/src/common/guard";
 import { AuthUser } from "@/src/common/interfaces/auth-user.interface";
 import { Roles } from "@/src/common/decorators";
@@ -46,6 +47,18 @@ export class OrganizationsController {
             @Req() req: {user: AuthUser})
     {
         return this.organizationsService.update(id, updateOrganizationDto, req.user.id, req.user.roles);
+    }
+
+    @Post(':id/members')
+    @UseGuards(JwtGuard)
+    @ApiBearerAuth()
+    @ApiOperation({summary: "Add a member to an organization (Owner/Admin only)."})
+    addMember(
+        @Param('id', ParseUUIDPipe) id: string,
+        @Body() dto: AddMemberDto,
+        @Req() req: {user: AuthUser})
+    {
+        return this.organizationsService.addMember(id, dto, req.user.id, req.user.roles);
     }
 
     @Patch(':id/verify')

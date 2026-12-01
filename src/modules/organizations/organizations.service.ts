@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Organization } from "./entities/organization.entity";
 import { DataSource, Repository } from "typeorm";
@@ -8,7 +8,9 @@ import {
 } from "./entities/organization-membership.entity";
 import { CreateOrganizationDto } from "./dto/create-organization.dto";
 import { UpdateOrganizationDto } from "./dto/update-organization.dto";
+import { AddMemberDto } from "./dto/add-member.dto";
 import { User } from "../users/entities/user.entity";
+import { UsersService } from "../users/users.service";
 import { Role } from "@/src/common/enums/role.enum";
 
 @Injectable()
@@ -19,6 +21,8 @@ export class OrganizationsService {
 
     @InjectRepository(OrganizationMembership)
     private readonly membershipRepository: Repository<OrganizationMembership>,
+
+    private readonly usersService: UsersService,
 
     private readonly dataSource: DataSource,
   ) {}
@@ -90,6 +94,71 @@ export class OrganizationsService {
     await this.orgRepository.remove(org);
     return {
       message: `Organization with ID ${id} has been removed successfully`,
+    };
+  }
+
+  async addMember(
+    id: string,
+    dto: AddMemberDto,
+    actorId: string,
+    actorRoles: string[],
+  ) {
+    await this.findOne(id);
+
+    const isAdmin = actorRoles.includes(Role.ADMIN);
+    const isOwner = await this.isOrgOwner(actorId, id);
+    if (!isAdmin && !isOwner) {
+      throw new ForbiddenException(
+        `You do not have permission to add members to this organization`,
+      );
+    }
+
+    await this.usersService.findByIdOrThrow(dto.userId);
+
+    const existingMembership = await this.membershipRepository.findOne({
+      where: {
+        userId: dto.userId,
+        organizationId: id,
+      },
+    });
+    if (existingMembership) {
+      throw new ConflictException(
+        `User is already a member of this organization`,
+      );
+    }
+
+    const membership = this.membershipRepository.create({
+      userId: dto.userId,
+      organizationId: id,
+      role: MembershipRole.MEMBER,
+    });
+
+    let saved: OrganizationMembership;
+    try {
+      saved = await this.membershipRepository.save(membership);
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "23505"
+      ) {
+        throw new ConflictException(
+          `User is already a member of this organization`,
+        );
+      }
+      throw error;
+    }
+
+    return {
+      message: "Member added successfully",
+      membership: {
+        id: saved.id,
+        userId: saved.userId,
+        organizationId: saved.organizationId,
+        role: saved.role,
+        createdAt: saved.createdAt,
+      },
     };
   }
 
