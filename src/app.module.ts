@@ -11,6 +11,7 @@ import { ProfilesModule } from "./modules/profiles/profiles.module";
 import { ProjectsModule } from "./modules/projects/projects.module";
 import { JobsModule } from "./modules/jobs/jobs.module";
 import { ApplicationsModule } from "./modules/applications/applications.module";
+import { EngagementsModule } from "./modules/engagements/engagements.module";
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { ApplicationsModule } from "./modules/applications/applications.module";
     AuthModule,
     JobsModule,
     ApplicationsModule,
+    EngagementsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
