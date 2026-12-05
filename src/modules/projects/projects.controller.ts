@@ -2,14 +2,19 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  Param,
+  Patch,
   Post,
   Query,
   UseGuards,
 } from "@nestjs/common";
 
-import { ProjectsService } from "./projects.service";
+import { ProjectsService, ProjectQuery } from "./projects.service";
+
 import { CreateProjectDto } from "./dto/create-project.dto";
+import { UpdateProjectDto } from "./dto/update-project.dto";
 
 import { JwtGuard } from "@/common/guard/jwt.guard";
 import { RolesGuard } from "@/common/guard/roles.guard";
@@ -19,11 +24,26 @@ import { Role } from "@/common/enums/role.enum";
 import { AuthUser } from "@/common/interfaces/auth-user.interface";
 
 @Controller("projects")
-@UseGuards(JwtGuard, RolesGuard)
 export class ProjectsController {
-  constructor(private readonly projectsService: ProjectsService) {}
+  constructor(
+    private readonly projectsService: ProjectsService,
+  ) {}
 
+  // PUBLIC: Search and list projects
+  @Get()
+  findAll(@Query() query: ProjectQuery) {
+    return this.projectsService.findAll(query);
+  }
+
+  // PUBLIC: Get project details
+  @Get(":id")
+  findOne(@Param("id") id: string) {
+    return this.projectsService.findOne(id);
+  }
+
+  // EMPLOYER / ADMIN: Create project
   @Post()
+  @UseGuards(JwtGuard, RolesGuard)
   @Roles(Role.EMPLOYER, Role.ADMIN)
   create(
     @CurrentUser() user: AuthUser,
@@ -32,25 +52,37 @@ export class ProjectsController {
     return this.projectsService.create(user.id, dto);
   }
 
-  @Get()
-  findAll(
-    @Query()
-    query: {
-      page?: string;
-      limit?: string;
-      status?: string;
-      projectType?: string;
-      search?: string;
-    },
+  // OWNER / ADMIN: Update project
+  @Patch(":id")
+  @UseGuards(JwtGuard, RolesGuard)
+  @Roles(Role.EMPLOYER, Role.ADMIN)
+  update(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: UpdateProjectDto,
   ) {
-    return (this.projectsService as unknown as {
-      findAll: (query: {
-        page?: string;
-        limit?: string;
-        status?: string;
-        projectType?: string;
-        search?: string;
-      }) => unknown;
-    }).findAll(query);
+    return this.projectsService.update(id, dto, user);
+  }
+
+  // OWNER / ADMIN: Close project
+  @Patch(":id/close")
+  @UseGuards(JwtGuard, RolesGuard)
+  @Roles(Role.EMPLOYER, Role.ADMIN)
+  close(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.projectsService.close(id, user);
+  }
+
+  // OWNER / ADMIN: Delete draft project
+  @Delete(":id")
+  @UseGuards(JwtGuard, RolesGuard)
+  @Roles(Role.EMPLOYER, Role.ADMIN)
+  remove(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.projectsService.remove(id, user);
   }
 }
