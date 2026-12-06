@@ -12,6 +12,7 @@ import { ProjectsModule } from "./modules/projects/projects.module";
 import { JobsModule } from "./modules/jobs/jobs.module";
 import { ApplicationsModule } from "./modules/applications/applications.module";
 import { ProposalsModule } from "./modules/proposals/proposals.module";
+import { EngagementsModule } from "./modules/engagements/engagements.module";
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { ProposalsModule } from "./modules/proposals/proposals.module";
     JobsModule,
     ApplicationsModule,
     ProposalsModule,
+    EngagementsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
