@@ -11,6 +11,8 @@ import {
 
 import { ProposalsService } from "./proposals.service";
 import { CreateProposalDto } from "./dto/create-proposal.dto";
+// ADDED (before: no status DTO; accept/reject had no body)
+import { UpdateProposalStatusDto } from "./dto/update-proposal-status.dto";
 
 import { JwtGuard } from "@/common/guard/jwt.guard";
 import { RolesGuard } from "@/common/guard/roles.guard";
@@ -51,6 +53,13 @@ export class ProposalsController {
     return this.proposalsService.findMine(actor);
   }
 
+  // ADDED spec alias (before: only GET /proposals/me existed)
+  @Get("proposals/my")
+  @Roles(Role.JOB_SEEKER)
+  findMineSpec(@CurrentUser() actor: AuthUser) {
+    return this.proposalsService.findMine(actor);
+  }
+
   // 3. Get a specific proposal
   @Get("proposals/:proposalId")
   @Roles(Role.JOB_SEEKER, Role.EMPLOYER, Role.ADMIN)
@@ -75,6 +84,27 @@ export class ProposalsController {
       projectId,
       actor,
     );
+  }
+
+  // ADDED spec alias (before: only PATCH /proposals/:id/withdraw existed)
+  @Post("proposals/:proposalId/withdraw")
+  @Roles(Role.JOB_SEEKER)
+  withdrawSpec(
+    @Param("proposalId") proposalId: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.proposalsService.withdraw(proposalId, actor);
+  }
+
+  // ADDED spec route (before: accept/reject lived at /projects/:projectId/proposals/:proposalId/accept|reject)
+  @Patch("proposals/:proposalId/status")
+  @Roles(Role.JOB_SEEKER, Role.EMPLOYER, Role.ADMIN)
+  updateStatus(
+    @Param("proposalId") proposalId: string,
+    @Body() dto: UpdateProposalStatusDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.proposalsService.updateStatus(proposalId, dto, actor);
   }
 
   // 5. Withdraw a proposal

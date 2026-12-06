@@ -19,7 +19,8 @@ import { ProposalStatus } from "../enums/proposal-status.enum";
   ["project", "freelancer"],
   {
     unique: true,
-    where: `"status" IN ('PENDING', 'ACCEPTED')`,
+    // BEFORE: 'PENDING' — AFTER: 'SUBMITTED' (report 3.6)
+    where: `"status" IN ('SUBMITTED', 'ACCEPTED')`,
   },
 )
 @Index("IDX_proposals_project_accepted", ["project"], {
@@ -63,11 +64,22 @@ export class Proposal {
   })
   proposedAmount!: string;
 
+  // ADDED (was absent): proposed_rate (report 3.6 checks it against pricing type)
+  @Column({
+    name: "proposed_rate",
+    type: "numeric",
+    precision: 12,
+    scale: 2,
+    nullable: true,
+  })
+  proposedRate!: string | null;
+
   @Column({
     type: "enum",
     enum: ProposalStatus,
     enumName: "proposals_status_enum",
-    default: ProposalStatus.PENDING,
+    // BEFORE: default: ProposalStatus.PENDING
+    default: ProposalStatus.SUBMITTED, // AFTER
   })
   status!: ProposalStatus;
 
