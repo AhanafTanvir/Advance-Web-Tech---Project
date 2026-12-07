@@ -18,10 +18,34 @@ import { ProposalStatus } from "./enums/proposal-status.enum";
 import { ProjectStatus } from "@/modules/projects/enums/project-status.enum";
 import { Role } from "@/common/enums/role.enum";
 import { AuthUser } from "@/common/interfaces/auth-user.interface";
+import { ProposalStatusHistory } from "./entities/proposal-status-history.entity";
+
 
 @Injectable()
 export class ProposalsService {
   constructor(private readonly dataSource: DataSource) {}
+  private async recordStatusChange(
+  manager: EntityManager,
+  proposal: Proposal,
+  changedByUserId: string,
+  fromStatus: ProposalStatus | null,
+  toStatus: ProposalStatus,
+  note: string | null = null,
+): Promise<void> {
+  const historyRepository = manager.getRepository(
+    ProposalStatusHistory,
+  );
+
+  const history = historyRepository.create({
+    proposal,
+    changedBy: { id: changedByUserId } as User,
+    fromStatus,
+    toStatus,
+    note,
+  });
+
+  await historyRepository.save(history);
+}
 
  
   // AUTHORIZATION HELPERS
@@ -236,6 +260,15 @@ export class ProposalsService {
 
       const savedProposal = await proposalRepository.save(proposal);
 
+      await this.recordStatusChange(
+        manager,
+        savedProposal,
+        actor.id,
+        null,
+        ProposalStatus.PENDING,
+        "Proposal submitted",
+      );
+
       const result = await this.getProposalOrFail(
         savedProposal.id,
         manager,
@@ -357,6 +390,15 @@ export class ProposalsService {
 
       await manager.getRepository(Proposal).save(proposal);
 
+      await this.recordStatusChange(
+        manager,
+        proposal,
+        actor.id,
+        ProposalStatus.PENDING,
+        ProposalStatus.WITHDRAWN,
+        "Proposal withdrawn by freelancer",
+      );
+
       const result = await this.getProposalOrFail(
         proposalId,
         manager,
@@ -409,6 +451,16 @@ export class ProposalsService {
       project.status = ProjectStatus.IN_PROGRESS;
 
       await manager.getRepository(Proposal).save(proposal);
+
+      await this.recordStatusChange(
+        manager,
+        proposal,
+        actor.id,
+        ProposalStatus.PENDING,
+        ProposalStatus.ACCEPTED,
+        "Proposal accepted by project owner",
+      );
+
       await manager.getRepository(Project).save(project);
 
       const result = await this.getProposalOrFail(
@@ -455,6 +507,15 @@ export class ProposalsService {
       proposal.status = ProposalStatus.REJECTED;
 
       await manager.getRepository(Proposal).save(proposal);
+
+      await this.recordStatusChange(
+        manager,
+        proposal,
+        actor.id,
+        ProposalStatus.PENDING,
+        ProposalStatus.REJECTED,
+        "Proposal rejected by project owner",
+      );
 
       const result = await this.getProposalOrFail(
         proposalId,
