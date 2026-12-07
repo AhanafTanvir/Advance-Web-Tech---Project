@@ -13,6 +13,12 @@ import { Project } from "@/modules/projects/entities/project.entity";
 import { User } from "@/modules/users/entities/user.entity";
 
 import { CreateProposalDto } from "./dto/create-proposal.dto";
+import { UpdateProposalStatusDto } from "./dto/update-proposal-status.dto";
+
+// ADDED imports
+import { ProposalStatusHistory } from "./entities/proposal-status-history.entity";
+import { Engagement, EngagementStatus } from "@/modules/engagements/entities/engagement.entity";
+import { ProjectType } from "@/modules/projects/enums/project-type.enum";
 
 import { ProposalStatus } from "./enums/proposal-status.enum";
 import { ProjectStatus } from "@/modules/projects/enums/project-status.enum";
@@ -84,6 +90,8 @@ export class ProposalsService {
       id: proposal.id,
       coverLetter: proposal.coverLetter,
       proposedAmount: proposal.proposedAmount,
+      // ADDED (before: not returned)
+      proposedRate: proposal.proposedRate,
       status: proposal.status,
       createdAt: proposal.createdAt,
       updatedAt: proposal.updatedAt,
@@ -140,6 +148,24 @@ export class ProposalsService {
     }
 
     return proposal;
+  }
+
+  // ADDED (before: no history writes anywhere)
+  private async appendHistory(
+    manager: EntityManager,
+    proposalId: string,
+    fromStatus: ProposalStatus | null,
+    toStatus: ProposalStatus,
+    actor: AuthUser,
+    note: string,
+  ) {
+    await manager.getRepository(ProposalStatusHistory).save({
+      proposalId,
+      fromStatus,
+      toStatus,
+      changedBy: actor.id,
+      note,
+    });
   }
 
   // Ordinary project retrieval: no row lock.
@@ -236,11 +262,24 @@ export class ProposalsService {
         );
       }
 
+      // ADDED (before: no rate check): rate must match the project's pricing type
+      if (project.projectType === ProjectType.HOURLY && !dto.proposedRate) {
+        throw new BadRequestException(
+          "Hourly projects require a proposedRate",
+        );
+      }
+      if (project.projectType === ProjectType.FIXED_PRICE && dto.proposedRate) {
+        throw new BadRequestException(
+          "Fixed-price projects cannot have a proposedRate",
+        );
+      }
+
       const existingProposal = await proposalRepository.findOne({
         where: {
           project: { id: projectId },
           freelancer: { id: actor.id },
-          status: ProposalStatus.PENDING,
+          // BEFORE: ProposalStatus.PENDING → AFTER: SUBMITTED
+          status: ProposalStatus.SUBMITTED,
         },
       });
 
@@ -255,7 +294,10 @@ export class ProposalsService {
         freelancer,
         coverLetter: dto.coverLetter,
         proposedAmount: dto.proposedAmount.toFixed(2),
-        status: ProposalStatus.PENDING,
+        // ADDED (before: no proposedRate)
+        proposedRate: dto.proposedRate?.toFixed(2) ?? null,
+        // BEFORE: ProposalStatus.PENDING → AFTER: SUBMITTED
+        status: ProposalStatus.SUBMITTED,
       });
 
       const savedProposal = await proposalRepository.save(proposal);
@@ -266,6 +308,13 @@ export class ProposalsService {
         actor.id,
         null,
         ProposalStatus.PENDING,
+      // ADDED: append initial SUBMITTED history entry
+      await this.appendHistory(
+        manager,
+        savedProposal.id,
+        null,
+        ProposalStatus.SUBMITTED,
+        actor,
         "Proposal submitted",
       );
 
@@ -380,9 +429,10 @@ export class ProposalsService {
         );
       }
 
-      if (proposal.status !== ProposalStatus.PENDING) {
+      // BEFORE: ProposalStatus.PENDING → AFTER: SUBMITTED
+      if (proposal.status !== ProposalStatus.SUBMITTED) {
         throw new BadRequestException(
-          "Only pending proposals can be withdrawn",
+          "Only submitted proposals can be withdrawn",
         );
       }
 
@@ -397,6 +447,14 @@ export class ProposalsService {
         ProposalStatus.PENDING,
         ProposalStatus.WITHDRAWN,
         "Proposal withdrawn by freelancer",
+      // ADDED: history entry
+      await this.appendHistory(
+        manager,
+        proposalId,
+        ProposalStatus.SUBMITTED,
+        ProposalStatus.WITHDRAWN,
+        actor,
+        "Proposal withdrawn",
       );
 
       const result = await this.getProposalOrFail(
@@ -410,10 +468,12 @@ export class ProposalsService {
 
   
   // 6. ACCEPT PROPOSAL
+  // BEFORE: 3 params — AFTER: added optional agreedTerms (UC-13)
   async accept(
     projectId: string,
     proposalId: string,
     actor: AuthUser,
+    agreedTerms?: string,
   ) {
     return this.dataSource.transaction(async (manager) => {
       // Lock the project row without joining its client relation.
@@ -441,9 +501,10 @@ export class ProposalsService {
         );
       }
 
-      if (proposal.status !== ProposalStatus.PENDING) {
+      // BEFORE: ProposalStatus.PENDING → AFTER: SUBMITTED
+      if (proposal.status !== ProposalStatus.SUBMITTED) {
         throw new BadRequestException(
-          "Only pending proposals can be accepted",
+          "Only submitted proposals can be accepted",
         );
       }
 
@@ -462,6 +523,30 @@ export class ProposalsService {
       );
 
       await manager.getRepository(Project).save(project);
+
+      // ADDED (before: no engagement was created on acceptance)
+      await manager.getRepository(Engagement).save(
+        manager.getRepository(Engagement).create({
+          project,
+          proposalId: proposal.id,
+          clientUserId: project.client.id,
+          freelancerUserId: proposal.freelancer.id,
+          status: EngagementStatus.ACTIVE,
+          agreedTerms: agreedTerms ?? null,
+          startedAt: new Date(),
+          completedAt: null,
+        }),
+      );
+
+      // ADDED: history entry
+      await this.appendHistory(
+        manager,
+        proposalId,
+        ProposalStatus.SUBMITTED,
+        ProposalStatus.ACCEPTED,
+        actor,
+        "Proposal accepted",
+      );
 
       const result = await this.getProposalOrFail(
         proposalId,
@@ -498,13 +583,15 @@ export class ProposalsService {
         );
       }
 
-      if (proposal.status !== ProposalStatus.PENDING) {
+      // BEFORE: ProposalStatus.PENDING → AFTER: SUBMITTED
+      if (proposal.status !== ProposalStatus.SUBMITTED) {
         throw new BadRequestException(
-          "Only pending proposals can be rejected",
+          "Only submitted proposals can be declined",
         );
       }
 
-      proposal.status = ProposalStatus.REJECTED;
+      // BEFORE: ProposalStatus.REJECTED → AFTER: DECLINED
+      proposal.status = ProposalStatus.DECLINED;
 
       await manager.getRepository(Proposal).save(proposal);
 
@@ -515,6 +602,14 @@ export class ProposalsService {
         ProposalStatus.PENDING,
         ProposalStatus.REJECTED,
         "Proposal rejected by project owner",
+      // ADDED: history entry
+      await this.appendHistory(
+        manager,
+        proposalId,
+        ProposalStatus.SUBMITTED,
+        ProposalStatus.DECLINED,
+        actor,
+        "Proposal declined",
       );
 
       const result = await this.getProposalOrFail(
@@ -524,5 +619,31 @@ export class ProposalsService {
 
       return this.mapProposal(result, actor);
     });
+  }
+
+  // ADDED (before: only accept/reject/withdraw as separate methods)
+  // report 5.2: PATCH /proposals/:id/status
+  async updateStatus(
+    proposalId: string,
+    dto: UpdateProposalStatusDto,
+    actor: AuthUser,
+  ) {
+    const proposal = await this.getProposalOrFail(proposalId);
+
+    switch (dto.status) {
+      case ProposalStatus.ACCEPTED:
+        return this.accept(
+          proposal.project.id,
+          proposalId,
+          actor,
+          dto.agreedTerms,
+        );
+      case ProposalStatus.DECLINED:
+        return this.reject(proposal.project.id, proposalId, actor);
+      case ProposalStatus.WITHDRAWN:
+        return this.withdraw(proposalId, actor);
+      default:
+        throw new BadRequestException("Unsupported status transition");
+    }
   }
 }
