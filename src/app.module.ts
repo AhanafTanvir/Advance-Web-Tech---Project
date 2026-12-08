@@ -15,6 +15,7 @@ import { ProposalsModule } from "./modules/proposals/proposals.module";
 import { EngagementsModule } from "./modules/engagements/engagements.module";
 import { ConversationsModule } from "./modules/conversations/conversations.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
+import { SavedOpportunitiesModule } from "./modules/saved-opportunities/saved-opportunities.module";
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { NotificationsModule } from "./modules/notifications/notifications.modul
     EngagementsModule,
     ConversationsModule,
     NotificationsModule,
+    SavedOpportunitiesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
