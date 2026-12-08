@@ -1,10 +1,16 @@
 import {
-  ConflictException, ForbiddenException, Injectable, NotFoundException,
+  ConflictException, ForbiddenException, Injectable, NotFoundException, Optional,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { DataSource, EntityManager, Repository } from "typeorm";
 import { AuthUser } from "../../common/interfaces/auth-user.interface";
 import { Role } from "../../common/enums/role.enum";
+import { NotificationsService } from "../notifications/notifications.service";
+import { NotificationType } from "../notifications/enums/notification-type.enum";
+import {
+  MembershipRole,
+  OrganizationMembership,
+} from "../organizations/entities/organization-membership.entity";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { Job, JobStatus } from "../jobs/entities/job.entity";
 import { CreateApplicationDto } from "./dto/create-application.dto";
@@ -20,6 +26,7 @@ export class ApplicationsService {
     @InjectRepository(Job) private readonly jobs: Repository<Job>,
     private readonly organizationsService: OrganizationsService,
     private readonly dataSource: DataSource,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   private async requireOwner(orgId: string, user: AuthUser): Promise<void> {
@@ -47,7 +54,7 @@ export class ApplicationsService {
       throw new ForbiddenException("Only job seekers can apply");
     }
     try {
-      return await this.dataSource.transaction(async (manager) => {
+      const savedApp = await this.dataSource.transaction(async (manager) => {
         const repo = manager.getRepository(JobApplication);
         const existing = await repo.findOneBy({ jobId, applicantId: user.id });
         if (existing) throw new ConflictException("You have already applied for this job");
@@ -61,6 +68,31 @@ export class ApplicationsService {
         });
         return app;
       });
+      if (this.notificationsService) {
+        try {
+          const owners = await this.dataSource
+            .getRepository(OrganizationMembership)
+            .find({
+              where: {
+                organizationId: job.organizationId,
+                role: MembershipRole.OWNER,
+              },
+            });
+          await this.notificationsService.createNotifications(
+            owners.map((owner) => ({
+              userId: owner.userId,
+              type: NotificationType.APPLICATION_SUBMITTED,
+              title: "New job application",
+              body: `A candidate applied for "${job.title}".`,
+              referenceType: "APPLICATION",
+              referenceId: savedApp.id,
+            })),
+          );
+        } catch {
+          // Non-blocking notification
+        }
+      }
+      return savedApp;
     } catch (error: unknown) {
       const pgError = error as { code?: string; driverError?: { code?: string } };
       if (pgError.code === "23505" || pgError.driverError?.code === "23505") {
@@ -110,7 +142,7 @@ export class ApplicationsService {
   }
 
   async updateStatus(id: string, dto: UpdateApplicationStatusDto, user: AuthUser) {
-    return this.dataSource.transaction(async (manager) => {
+    const updated = await this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(JobApplication);
       const app = await repo.createQueryBuilder("a")
         .where("a.id = :id", { id }).setLock("pessimistic_write").getOne();
@@ -129,6 +161,23 @@ export class ApplicationsService {
       });
       return app;
     });
+
+    if (this.notificationsService) {
+      try {
+        await this.notificationsService.createNotification({
+          userId: updated.applicantId,
+          type: NotificationType.APPLICATION_STATUS_CHANGED,
+          title: "Application status updated",
+          body: `Your application status changed to ${updated.status}.`,
+          referenceType: "APPLICATION",
+          referenceId: updated.id,
+        });
+      } catch {
+        // Non-blocking notification
+      }
+    }
+
+    return updated;
   }
 
   async remove(id: string, user: AuthUser) {
