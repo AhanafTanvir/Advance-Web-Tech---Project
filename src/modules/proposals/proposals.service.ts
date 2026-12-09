@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   ConflictException,
@@ -24,7 +23,7 @@ import { ProposalStatus } from "./enums/proposal-status.enum";
 import { ProjectStatus } from "@/modules/projects/enums/project-status.enum";
 import { Role } from "@/common/enums/role.enum";
 import { AuthUser } from "@/common/interfaces/auth-user.interface";
-import { ProposalStatusHistory } from "./entities/proposal-status-history.entity";
+
 
 
 @Injectable()
@@ -44,7 +43,7 @@ export class ProposalsService {
 
   const history = historyRepository.create({
     proposal,
-    changedBy: { id: changedByUserId } as User,
+    changedBy: changedByUserId,
     fromStatus,
     toStatus,
     note,
@@ -148,24 +147,6 @@ export class ProposalsService {
     }
 
     return proposal;
-  }
-
-  // ADDED (before: no history writes anywhere)
-  private async appendHistory(
-    manager: EntityManager,
-    proposalId: string,
-    fromStatus: ProposalStatus | null,
-    toStatus: ProposalStatus,
-    actor: AuthUser,
-    note: string,
-  ) {
-    await manager.getRepository(ProposalStatusHistory).save({
-      proposalId,
-      fromStatus,
-      toStatus,
-      changedBy: actor.id,
-      note,
-    });
   }
 
   // Ordinary project retrieval: no row lock.
@@ -307,14 +288,7 @@ export class ProposalsService {
         savedProposal,
         actor.id,
         null,
-        ProposalStatus.PENDING,
-      // ADDED: append initial SUBMITTED history entry
-      await this.appendHistory(
-        manager,
-        savedProposal.id,
-        null,
         ProposalStatus.SUBMITTED,
-        actor,
         "Proposal submitted",
       );
 
@@ -444,16 +418,8 @@ export class ProposalsService {
         manager,
         proposal,
         actor.id,
-        ProposalStatus.PENDING,
-        ProposalStatus.WITHDRAWN,
-        "Proposal withdrawn by freelancer",
-      // ADDED: history entry
-      await this.appendHistory(
-        manager,
-        proposalId,
         ProposalStatus.SUBMITTED,
         ProposalStatus.WITHDRAWN,
-        actor,
         "Proposal withdrawn",
       );
 
@@ -517,7 +483,7 @@ export class ProposalsService {
         manager,
         proposal,
         actor.id,
-        ProposalStatus.PENDING,
+        ProposalStatus.SUBMITTED,
         ProposalStatus.ACCEPTED,
         "Proposal accepted by project owner",
       );
@@ -536,16 +502,6 @@ export class ProposalsService {
           startedAt: new Date(),
           completedAt: null,
         }),
-      );
-
-      // ADDED: history entry
-      await this.appendHistory(
-        manager,
-        proposalId,
-        ProposalStatus.SUBMITTED,
-        ProposalStatus.ACCEPTED,
-        actor,
-        "Proposal accepted",
       );
 
       const result = await this.getProposalOrFail(
@@ -599,16 +555,8 @@ export class ProposalsService {
         manager,
         proposal,
         actor.id,
-        ProposalStatus.PENDING,
-        ProposalStatus.REJECTED,
-        "Proposal rejected by project owner",
-      // ADDED: history entry
-      await this.appendHistory(
-        manager,
-        proposalId,
         ProposalStatus.SUBMITTED,
         ProposalStatus.DECLINED,
-        actor,
         "Proposal declined",
       );
 
