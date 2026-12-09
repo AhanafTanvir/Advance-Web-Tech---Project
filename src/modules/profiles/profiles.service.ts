@@ -27,6 +27,9 @@ export class ProfilesService {
     @InjectRepository(Experience)
     private readonly experienceRepository: Repository<Experience>,
 
+    @InjectRepository(Education)
+    private readonly educationRepository: Repository<Education>,
+
   ) {}
 
   async create(
@@ -229,6 +232,101 @@ export class ProfilesService {
     }
 
     if (endDate !== null && endDate < startDate) {
+      throw new BadRequestException(
+        "End date cannot be earlier than start date.",
+      );
+    }
+  }
+
+    // EDUCATION CRUD
+
+  // 1. Create an education record
+  async createEducation(userId: string, dto: CreateEducationDto) {
+    const profile = await this.findMyProfile(userId);
+
+    const startDate = dto.startDate ?? null;
+    const endDate = dto.endDate ?? null;
+
+    this.validateEducationDates(startDate, endDate);
+
+    const education = this.educationRepository.create({
+      ...dto,
+      startDate,
+      endDate,
+      profile,
+    });
+
+    const saved = await this.educationRepository.save(education);
+    const { profile: _profile, ...result } = saved;
+
+    return result;
+  }
+
+  // 2. Get all education records
+  async findMyEducations(userId: string) {
+    await this.findMyProfile(userId);
+
+    return this.educationRepository.find({
+      where: { profile: { user: { id: userId } } },
+      order: { endDate: "DESC", createdAt: "DESC" },
+    });
+  }
+
+  // 3. Get one education record
+  async findOneEducation(userId: string, educationId: string) {
+    const education = await this.educationRepository.findOne({
+      where: {
+        id: educationId,
+        profile: { user: { id: userId } },
+      },
+    });
+
+    if (!education) {
+      throw new NotFoundException("Education record not found.");
+    }
+
+    return education;
+  }
+
+  // 4. Update an education record
+  async updateEducation(
+    userId: string,
+    educationId: string,
+    dto: UpdateEducationDto,
+  ) {
+    const education = await this.findOneEducation(userId, educationId);
+
+    const startDate =
+      dto.startDate === undefined ? education.startDate : dto.startDate;
+
+    const endDate =
+      dto.endDate === undefined ? education.endDate : dto.endDate;
+
+    this.validateEducationDates(startDate, endDate);
+
+    Object.assign(education, dto);
+
+    const saved = await this.educationRepository.save(education);
+    const { profile: _profile, ...result } = saved;
+
+    return result;
+  }
+
+  // 5. Delete an education record
+  async deleteEducation(userId: string, educationId: string) {
+    const education = await this.findOneEducation(userId, educationId);
+
+    await this.educationRepository.remove(education);
+
+    return { message: "Education record deleted successfully." };
+  }
+
+  // EDUCATION DATE VALIDATION
+  private validateEducationDates(
+    startDate: string | null,
+    endDate: string | null,
+  ): void {
+    if (startDate && endDate && endDate < startDate) {
       throw new BadRequestException(
         "End date cannot be earlier than start date.",
       );
