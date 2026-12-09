@@ -7,6 +7,8 @@ import {
   Post,
   Req,
   UseGuards,
+  Delete,
+  Param,
 } from "@nestjs/common";
 import {
   ApiBearerAuth,
@@ -21,6 +23,8 @@ import { JwtGuard } from "@/common/guard/jwt.guard";
 import { ProfilesService } from "./profiles.service";
 import { CreateProfileDto } from "./dto/create-profile.dto";
 import { UpdateProfileDto } from "./dto/update-profile.dto";
+import { CreateExperienceDto } from "./dto/create-experience.dto";
+import { UpdateExperienceDto } from "./dto/update-experience.dto";
 
 type AuthenticatedRequest = Request & {
   user: AuthUser;
@@ -64,4 +68,60 @@ export class ProfilesController {
   ) {
     return this.profilesService.updateMyProfile(req.user.id, dto);
   }
+
+  // EXPERIENCE
+
+  // 1. Create an experience
+  @Post("me/experiences")
+  createExperience(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: CreateExperienceDto,
+  ) {
+    return this.profilesService.createExperience(req.user.id, dto);
+  }
+
+  // 2. Get all my experiences
+  @Get("me/experiences")
+  findMyExperiences(@Req() req: AuthenticatedRequest) {
+    return this.profilesService.findMyExperiences(req.user.id);
+  }
+
+  // 3. Get one experience
+  @Get("me/experiences/:experienceId")
+  findOneExperience(
+    @Req() req: AuthenticatedRequest,
+    @Param("experienceId") experienceId: string,
+  ) {
+    return this.profilesService.findOneExperience(
+      req.user.id,
+      experienceId,
+    );
+  }
+
+  // 4. Update an experience
+  @Patch("me/experiences/:experienceId")
+  updateExperience(
+    @Req() req: AuthenticatedRequest,
+    @Param("experienceId") experienceId: string,
+    @Body() dto: UpdateExperienceDto,
+  ) {
+    return this.profilesService.updateExperience(
+      req.user.id,
+      experienceId,
+      dto,
+    );
+  }
+
+  // 5. Delete an experience
+  @Delete("me/experiences/:experienceId")
+  deleteExperience(
+    @Req() req: AuthenticatedRequest,
+    @Param("experienceId") experienceId: string,
+  ) {
+    return this.profilesService.deleteExperience(
+      req.user.id,
+      experienceId,
+    );
+  }
+
 }

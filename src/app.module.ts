@@ -13,6 +13,9 @@ import { JobsModule } from "./modules/jobs/jobs.module";
 import { ApplicationsModule } from "./modules/applications/applications.module";
 import { ProposalsModule } from "./modules/proposals/proposals.module";
 import { EngagementsModule } from "./modules/engagements/engagements.module";
+import { ConversationsModule } from "./modules/conversations/conversations.module";
+import { NotificationsModule } from "./modules/notifications/notifications.module";
+import { SavedOpportunitiesModule } from "./modules/saved-opportunities/saved-opportunities.module";
 
 @Module({
   imports: [
@@ -32,6 +35,9 @@ import { EngagementsModule } from "./modules/engagements/engagements.module";
     ApplicationsModule,
     ProposalsModule,
     EngagementsModule,
+    ConversationsModule,
+    NotificationsModule,
+    SavedOpportunitiesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
