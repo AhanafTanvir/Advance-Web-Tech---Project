@@ -25,6 +25,8 @@ import { CreateProfileDto } from "./dto/create-profile.dto";
 import { UpdateProfileDto } from "./dto/update-profile.dto";
 import { CreateExperienceDto } from "./dto/create-experience.dto";
 import { UpdateExperienceDto } from "./dto/update-experience.dto";
+import { CreateEducationDto } from "./dto/create-education.dto";
+import { UpdateEducationDto } from "./dto/update-education.dto";
 
 type AuthenticatedRequest = Request & {
   user: AuthUser;
@@ -121,6 +123,61 @@ export class ProfilesController {
     return this.profilesService.deleteExperience(
       req.user.id,
       experienceId,
+    );
+  }
+
+    // EDUCATION// EDUCATION
+
+  // 1. Create an education record
+  @Post("me/educations")
+  createEducation(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: CreateEducationDto,
+  ) {
+    return this.profilesService.createEducation(req.user.id, dto);
+  }
+
+  // 2. Get all my education records
+  @Get("me/educations")
+  findMyEducations(@Req() req: AuthenticatedRequest) {
+    return this.profilesService.findMyEducations(req.user.id);
+  }
+
+  // 3. Get one education record
+  @Get("me/educations/:educationId")
+  findOneEducation(
+    @Req() req: AuthenticatedRequest,
+    @Param("educationId") educationId: string,
+  ) {
+    return this.profilesService.findOneEducation(
+      req.user.id,
+      educationId,
+    );
+  }
+
+  // 4. Update an education record
+  @Patch("me/educations/:educationId")
+  updateEducation(
+    @Req() req: AuthenticatedRequest,
+    @Param("educationId") educationId: string,
+    @Body() dto: UpdateEducationDto,
+  ) {
+    return this.profilesService.updateEducation(
+      req.user.id,
+      educationId,
+      dto,
+    );
+  }
+
+  // 5. Delete an education record
+  @Delete("me/educations/:educationId")
+  deleteEducation(
+    @Req() req: AuthenticatedRequest,
+    @Param("educationId") educationId: string,
+  ) {
+    return this.profilesService.deleteEducation(
+      req.user.id,
+      educationId,
     );
   }
 
