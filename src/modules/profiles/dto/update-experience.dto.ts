@@ -1,20 +1,23 @@
-
 import {
   IsBoolean,
   IsDateString,
   IsOptional,
   IsString,
   MaxLength,
+  ValidateIf,
+  IsNotEmpty
 } from "class-validator";
 
 export class UpdateExperienceDto {
-  @IsOptional()
+   @ValidateIf((_object, value) => value !== undefined)
   @IsString()
+  @IsNotEmpty()
   @MaxLength(150)
   organization?: string;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsString()
+  @IsNotEmpty()
   @MaxLength(150)
   jobTitle?: string;
 
@@ -28,7 +31,7 @@ export class UpdateExperienceDto {
   @MaxLength(150)
   location?: string | null;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsDateString()
   startDate?: string;
 
@@ -36,7 +39,7 @@ export class UpdateExperienceDto {
   @IsDateString()
   endDate?: string | null;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   isCurrent?: boolean;
 
