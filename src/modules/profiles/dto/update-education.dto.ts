@@ -1,18 +1,23 @@
+
 import {
   IsDateString,
   IsOptional,
   IsString,
   MaxLength,
+  ValidateIf,
+  IsNotEmpty
 } from "class-validator";
 
 export class UpdateEducationDto {
-  @IsOptional()
+    @ValidateIf((_object, value) => value !== undefined)
   @IsString()
+  @IsNotEmpty()
   @MaxLength(200)
   institution?: string;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsString()
+  @IsNotEmpty()
   @MaxLength(150)
   degree?: string;
 
