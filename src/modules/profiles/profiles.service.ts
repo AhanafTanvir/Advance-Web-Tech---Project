@@ -17,6 +17,9 @@ import { UpdateExperienceDto } from "./dto/update-experience.dto";
 import { Education } from "./entities/education.entity";
 import { CreateEducationDto } from "./dto/create-education.dto";
 import { UpdateEducationDto } from "./dto/update-education.dto";
+import { PortfolioItem } from "./entities/portfolio-item.entity";
+import { CreatePortfolioItemDto } from "./dto/create-portfolio-item.dto";
+import { UpdatePortfolioItemDto } from "./dto/update-portfolio-item.dto";
 
 @Injectable()
 export class ProfilesService {
@@ -29,6 +32,9 @@ export class ProfilesService {
 
     @InjectRepository(Education)
     private readonly educationRepository: Repository<Education>,
+
+    @InjectRepository(PortfolioItem)
+    private readonly portfolioItemRepository: Repository<PortfolioItem>,
 
   ) {}
 
@@ -331,6 +337,84 @@ export class ProfilesService {
         "End date cannot be earlier than start date.",
       );
     }
+  }
+
+    // PORTFOLIO ITEM CRUD
+
+  // 1. Create a portfolio item
+  async createPortfolioItem(
+    userId: string,
+    dto: CreatePortfolioItemDto,
+  ) {
+    const profile = await this.findMyProfile(userId);
+
+    const portfolioItem = this.portfolioItemRepository.create({
+      ...dto,
+      technologies: dto.technologies ?? [],
+      profile,
+    });
+
+    const saved = await this.portfolioItemRepository.save(portfolioItem);
+    const { profile: _profile, ...result } = saved;
+
+    return result;
+  }
+
+  // 2. Get all my portfolio items
+  async findMyPortfolioItems(userId: string) {
+    await this.findMyProfile(userId);
+
+    return this.portfolioItemRepository.find({
+      where: { profile: { user: { id: userId } } },
+      order: { createdAt: "DESC" },
+    });
+  }
+
+  // 3. Get one portfolio item
+  async findOnePortfolioItem(userId: string, portfolioItemId: string) {
+    const portfolioItem = await this.portfolioItemRepository.findOne({
+      where: {
+        id: portfolioItemId,
+        profile: { user: { id: userId } },
+      },
+    });
+
+    if (!portfolioItem) {
+      throw new NotFoundException("Portfolio item not found.");
+    }
+
+    return portfolioItem;
+  }
+
+  // 4. Update a portfolio item
+  async updatePortfolioItem(
+    userId: string,
+    portfolioItemId: string,
+    dto: UpdatePortfolioItemDto,
+  ) {
+    const portfolioItem = await this.findOnePortfolioItem(
+      userId,
+      portfolioItemId,
+    );
+
+    Object.assign(portfolioItem, dto);
+
+    const saved = await this.portfolioItemRepository.save(portfolioItem);
+    const { profile: _profile, ...result } = saved;
+
+    return result;
+  }
+
+  // 5. Delete a portfolio item
+  async deletePortfolioItem(userId: string, portfolioItemId: string) {
+    const portfolioItem = await this.findOnePortfolioItem(
+      userId,
+      portfolioItemId,
+    );
+
+    await this.portfolioItemRepository.remove(portfolioItem);
+
+    return { message: "Portfolio item deleted successfully." };
   }
 
 }
