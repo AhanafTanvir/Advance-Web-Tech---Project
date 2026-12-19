@@ -121,6 +121,8 @@ export class ApplicationsService {
     }
     const page = query.page ?? 1, limit = query.limit ?? 10;
     const qb = this.applications.createQueryBuilder("application")
+      .leftJoin("application.applicant", "applicant")
+      .addSelect(["applicant.id", "applicant.fullName", "applicant.email"])
       .where("application.jobId = :jobId", { jobId });
     if (query.status) qb.andWhere("application.status = :status", { status: query.status });
     const [data, total] = await qb.orderBy("application.createdAt", "DESC")
@@ -131,7 +133,7 @@ export class ApplicationsService {
   async findOne(id: string, user: AuthUser) {
     const app = await this.applications.findOne({
       where: { id },
-      relations: { job: true, statusHistory: true },
+      relations: { job: true, statusHistory: true, applicant: true },
     });
     if (!app) throw new NotFoundException("Application not found");
     if (app.applicantId !== user.id && !user.roles?.includes(Role.ADMIN)) {
