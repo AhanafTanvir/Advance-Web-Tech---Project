@@ -38,9 +38,16 @@ export class JobsService {
     }
   }
 
+  private validateSalary(min?: number | null, max?: number | null): void {
+    if (min !== undefined && min !== null && max !== undefined && max !== null && min > max) {
+      throw new BadRequestException("Minimum salary cannot be greater than the maximum");
+    }
+  }
+
   async create(dto: CreateJobDto, actor: AuthUser): Promise<Job> {
     await this.requireOwner(dto.organizationId, actor);
     this.validateDeadline(dto.deadline);
+    this.validateSalary(dto.salaryMin, dto.salaryMax);
     if (dto.status === JobStatus.CLOSED) {
       throw new BadRequestException("A newly created job cannot be CLOSED");
     }
@@ -52,19 +59,38 @@ export class JobsService {
       location: dto.location,
       status: dto.status ?? JobStatus.OPEN,
       deadline: dto.deadline ? new Date(dto.deadline) : null,
+      salaryMin: dto.salaryMin !== undefined ? String(dto.salaryMin) : null,
+      salaryMax: dto.salaryMax !== undefined ? String(dto.salaryMax) : null,
+      salaryCurrency: dto.salaryCurrency?.trim().toUpperCase() || null,
+      salaryPeriod: dto.salaryPeriod ?? null,
+      experienceLevel: dto.experienceLevel ?? null,
+      category: dto.category?.trim() || null,
     });
     return this.jobsRepository.save(job);
   }
 
   async findAll(query: QueryJobDto) {
-    const { page, limit, jobType, location, organizationId } = query;
+    const { page, limit, jobType, experienceLevel, category, salaryFrom, salaryTo, location, organizationId } = query;
     const term = (query.search || query.q || "").trim();
     const qb = this.jobsRepository
       .createQueryBuilder("job")
       .leftJoinAndSelect("job.organization", "organization")
       .where("job.status = :status", { status: JobStatus.OPEN })
       .andWhere("(job.deadline IS NULL OR job.deadline > NOW())");
-    if (jobType) qb.andWhere("job.jobType = :jobType", { jobType });
+    if (jobType?.length) qb.andWhere("job.jobType IN (:...jobType)", { jobType });
+    if (experienceLevel?.length) {
+      qb.andWhere("job.experienceLevel IN (:...experienceLevel)", { experienceLevel });
+    }
+    if (category?.length) qb.andWhere("job.category IN (:...category)", { category });
+    if (salaryFrom !== undefined) {
+      // Unlisted salaries cannot prove they match, so they are excluded.
+      qb.andWhere("(job.salaryMin IS NOT NULL OR job.salaryMax IS NOT NULL)")
+        .andWhere("(job.salaryMax IS NULL OR job.salaryMax >= :salaryFrom)", { salaryFrom });
+    }
+    if (salaryTo !== undefined) {
+      qb.andWhere("(job.salaryMin IS NOT NULL OR job.salaryMax IS NOT NULL)")
+        .andWhere("(job.salaryMin IS NULL OR job.salaryMin <= :salaryTo)", { salaryTo });
+    }
     if (location?.trim()) qb.andWhere("job.location ILIKE :location", { location: `%${location.trim()}%` });
     if (organizationId) qb.andWhere("job.organizationId = :organizationId", { organizationId });
     if (term) {
@@ -75,6 +101,47 @@ export class JobsService {
     const [data, total] = await qb.orderBy("job.createdAt", "DESC")
       .skip((page - 1) * limit).take(limit).getManyAndCount();
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
+  /** Added: counts for the job board filter sidebar. */
+  async facets() {
+    const base = () => this.jobsRepository
+      .createQueryBuilder("job")
+      .where("job.status = :status", { status: JobStatus.OPEN })
+      .andWhere("(job.deadline IS NULL OR job.deadline > NOW())");
+
+    const group = async (column: string) => {
+      const rows = await base()
+        .select(`job.${column}`, "value")
+        .addSelect("COUNT(*)", "count")
+        .andWhere(`job.${column} IS NOT NULL`)
+        .groupBy(`job.${column}`)
+        .orderBy("count", "DESC")
+        .getRawMany<{ value: string; count: string }>();
+      return rows.map((row) => ({ value: row.value, count: Number(row.count) }));
+    };
+
+    const [total, jobTypes, experienceLevels, categories, salary] = await Promise.all([
+      base().getCount(),
+      group("jobType"),
+      group("experienceLevel"),
+      group("category"),
+      base()
+        .select("MIN(COALESCE(job.salaryMin, job.salaryMax))", "min")
+        .addSelect("MAX(COALESCE(job.salaryMax, job.salaryMin))", "max")
+        .andWhere("(job.salaryMin IS NOT NULL OR job.salaryMax IS NOT NULL)")
+        .getRawOne<{ min: string | null; max: string | null }>(),
+    ]);
+
+    return {
+      total,
+      jobTypes,
+      experienceLevels,
+      categories,
+      salary: salary?.min !== null && salary?.min !== undefined
+        ? { min: Number(salary.min), max: Number(salary.max ?? salary.min) }
+        : null,
+    };
   }
 
   async findOne(id: string): Promise<Job> {
@@ -110,7 +177,18 @@ export class JobsService {
     const job = await this.ownedJob(id, actor);
     if (job.status === JobStatus.CLOSED) throw new ConflictException("Closed jobs cannot be edited");
     this.validateDeadline(dto.deadline);
-    Object.assign(job, { ...dto, ...(dto.deadline ? { deadline: new Date(dto.deadline) } : {}) });
+    this.validateSalary(
+      dto.salaryMin !== undefined ? dto.salaryMin : job.salaryMin ? Number(job.salaryMin) : null,
+      dto.salaryMax !== undefined ? dto.salaryMax : job.salaryMax ? Number(job.salaryMax) : null,
+    );
+    Object.assign(job, {
+      ...dto,
+      ...(dto.deadline ? { deadline: new Date(dto.deadline) } : {}),
+      ...(dto.salaryCurrency !== undefined
+        ? { salaryCurrency: dto.salaryCurrency?.trim().toUpperCase() || null }
+        : {}),
+      ...(dto.category !== undefined ? { category: dto.category?.trim() || null } : {}),
+    });
     return this.jobsRepository.save(job);
   }
 

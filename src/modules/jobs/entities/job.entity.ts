@@ -27,6 +27,22 @@ export enum JobStatus {
   CLOSED = "CLOSED",
 }
 
+/** Added: compensation period for the salary fields below. */
+export enum SalaryPeriod {
+  HOUR = "HOUR",
+  DAY = "DAY",
+  MONTH = "MONTH",
+  YEAR = "YEAR",
+}
+
+/** Added: seniority shown on the job board filter sidebar. */
+export enum ExperienceLevel {
+  INTERNSHIP = "INTERNSHIP",
+  JUNIOR = "JUNIOR",
+  MID = "MID",
+  SENIOR = "SENIOR",
+}
+
 @Entity("jobs")
 export class Job {
   @PrimaryGeneratedColumn("uuid")
@@ -57,6 +73,25 @@ export class Job {
 
   @Column({ type: "timestamptz", nullable: true })
   deadline!: Date | null;
+
+  // Added: optional compensation range. Numeric columns return strings.
+  @Column({ type: "numeric", precision: 12, scale: 2, name: "salary_min", nullable: true })
+  salaryMin!: string | null;
+
+  @Column({ type: "numeric", precision: 12, scale: 2, name: "salary_max", nullable: true })
+  salaryMax!: string | null;
+
+  @Column({ type: "varchar", length: 3, name: "salary_currency", nullable: true })
+  salaryCurrency!: string | null;
+
+  @Column({ type: "varchar", length: 10, name: "salary_period", nullable: true })
+  salaryPeriod!: SalaryPeriod | null;
+
+  @Column({ type: "varchar", length: 20, name: "experience_level", nullable: true })
+  experienceLevel!: ExperienceLevel | null;
+
+  @Column({ type: "varchar", length: 80, nullable: true })
+  category!: string | null;
 
   @OneToMany(() => JobApplication, (application) => application.job)
   applications!: JobApplication[];

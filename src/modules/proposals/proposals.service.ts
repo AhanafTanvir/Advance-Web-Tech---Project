@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { DataSource, EntityManager } from "typeorm";
 
@@ -18,6 +19,8 @@ import { UpdateProposalStatusDto } from "./dto/update-proposal-status.dto";
 import { ProposalStatusHistory } from "./entities/proposal-status-history.entity";
 import { Engagement, EngagementStatus } from "@/modules/engagements/entities/engagement.entity";
 import { ProjectType } from "@/modules/projects/enums/project-type.enum";
+import { NotificationsService } from "@/modules/notifications/notifications.service";
+import { NotificationType } from "@/modules/notifications/enums/notification-type.enum";
 
 import { ProposalStatus } from "./enums/proposal-status.enum";
 import { ProjectStatus } from "@/modules/projects/enums/project-status.enum";
@@ -28,7 +31,24 @@ import { AuthUser } from "@/common/interfaces/auth-user.interface";
 
 @Injectable()
 export class ProposalsService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    @Optional()
+    private readonly notificationsService?: NotificationsService,
+  ) {}
+
+  // Notifications never block the proposal state change itself.
+  private async notify(
+    input: Parameters<NotificationsService["createNotification"]>[0],
+  ): Promise<void> {
+    if (!this.notificationsService) return;
+    try {
+      await this.notificationsService.createNotification(input);
+    } catch {
+      // Non-blocking notification
+    }
+  }
+
   private async recordStatusChange(
   manager: EntityManager,
   proposal: Proposal,
@@ -199,7 +219,7 @@ export class ProposalsService {
     dto: CreateProposalDto,
     actor: AuthUser,
   ) {
-    return this.dataSource.transaction(async (manager) => {
+    const saved = await this.dataSource.transaction(async (manager) => {
       const userRepository = manager.getRepository(User);
       const projectRepository = manager.getRepository(Project);
       const proposalRepository = manager.getRepository(Proposal);
@@ -297,8 +317,19 @@ export class ProposalsService {
         manager,
       );
 
-      return this.mapProposal(result, actor);
+      return { proposal: result, mapped: this.mapProposal(result, actor) };
     });
+
+    await this.notify({
+      userId: saved.proposal.project.client.id,
+      type: NotificationType.PROPOSAL_SUBMITTED,
+      title: "New proposal received",
+      body: `A freelancer submitted a proposal for "${saved.proposal.project.title}".`,
+      referenceType: "PROPOSAL",
+      referenceId: saved.proposal.id,
+    });
+
+    return saved.mapped;
   }
 
   
@@ -441,7 +472,7 @@ export class ProposalsService {
     actor: AuthUser,
     agreedTerms?: string,
   ) {
-    return this.dataSource.transaction(async (manager) => {
+    const accepted = await this.dataSource.transaction(async (manager) => {
       // Lock the project row without joining its client relation.
       const project = await this.getProjectForUpdateOrFail(
         projectId,
@@ -491,7 +522,7 @@ export class ProposalsService {
       await manager.getRepository(Project).save(project);
 
       // ADDED (before: no engagement was created on acceptance)
-      await manager.getRepository(Engagement).save(
+      const engagement = await manager.getRepository(Engagement).save(
         manager.getRepository(Engagement).create({
           project,
           proposalId: proposal.id,
@@ -504,13 +535,64 @@ export class ProposalsService {
         }),
       );
 
+      // A project is hired once: every other open bid is declined with history.
+      const otherProposals = await manager.getRepository(Proposal).find({
+        where: {
+          project: { id: projectId },
+          status: ProposalStatus.SUBMITTED,
+        },
+        relations: { freelancer: true },
+      });
+      const declined: Proposal[] = [];
+      for (const other of otherProposals) {
+        if (other.id === proposalId) continue;
+        other.status = ProposalStatus.DECLINED;
+        await manager.getRepository(Proposal).save(other);
+        await this.recordStatusChange(
+          manager,
+          other,
+          actor.id,
+          ProposalStatus.SUBMITTED,
+          ProposalStatus.DECLINED,
+          "Project filled",
+        );
+        declined.push(other);
+      }
+
       const result = await this.getProposalOrFail(
         proposalId,
         manager,
       );
 
-      return this.mapProposal(result, actor);
+      return {
+        proposal: result,
+        engagement,
+        declined,
+        mapped: this.mapProposal(result, actor),
+      };
     });
+
+    await this.notify({
+      userId: accepted.proposal.freelancer.id,
+      type: NotificationType.ENGAGEMENT_CREATED,
+      title: "Your proposal was accepted",
+      body: `You were hired for "${accepted.proposal.project.title}". The engagement is ready.`,
+      referenceType: "ENGAGEMENT",
+      referenceId: accepted.engagement.id,
+    });
+
+    for (const proposal of accepted.declined) {
+      await this.notify({
+        userId: proposal.freelancer.id,
+        type: NotificationType.PROPOSAL_STATUS_CHANGED,
+        title: "Proposal declined",
+        body: `The project "${accepted.proposal.project.title}" has been filled.`,
+        referenceType: "PROPOSAL",
+        referenceId: proposal.id,
+      });
+    }
+
+    return accepted.mapped;
   }
 
 
@@ -520,7 +602,7 @@ export class ProposalsService {
     proposalId: string,
     actor: AuthUser,
   ) {
-    return this.dataSource.transaction(async (manager) => {
+    const declined = await this.dataSource.transaction(async (manager) => {
       const project = await this.getProjectOrFail(
         projectId,
         manager,
@@ -565,8 +647,19 @@ export class ProposalsService {
         manager,
       );
 
-      return this.mapProposal(result, actor);
+      return { proposal: result, mapped: this.mapProposal(result, actor) };
     });
+
+    await this.notify({
+      userId: declined.proposal.freelancer.id,
+      type: NotificationType.PROPOSAL_STATUS_CHANGED,
+      title: "Proposal declined",
+      body: `Your proposal for "${declined.proposal.project.title}" was declined.`,
+      referenceType: "PROPOSAL",
+      referenceId: declined.proposal.id,
+    });
+
+    return declined.mapped;
   }
 
   // ADDED (before: only accept/reject/withdraw as separate methods)

@@ -379,7 +379,40 @@ export class ProjectsService {
     });
   }
 
-  // 6. CLOSE PROJECT
+  // 6. PUBLISH PROJECT
+  async publish(
+    projectId: string,
+    actor: AuthUser,
+  ): Promise<Project> {
+    return this.dataSource.transaction(async (manager) => {
+      const project = await this.getProjectOrFail(projectId, manager);
+
+      this.assertCanManage(project, actor);
+
+      if (project.status !== ProjectStatus.DRAFT) {
+        throw new BadRequestException(
+          "Only draft projects can be published",
+        );
+      }
+
+      if (
+        project.deadline &&
+        new Date(project.deadline).getTime() <= Date.now()
+      ) {
+        throw new BadRequestException(
+          "The project deadline has already passed",
+        );
+      }
+
+      project.status = ProjectStatus.OPEN;
+
+      await manager.getRepository(Project).save(project);
+
+      return this.getProjectOrFail(projectId, manager);
+    });
+  }
+
+  // 7. CLOSE PROJECT
   async close(
     projectId: string,
     actor: AuthUser,

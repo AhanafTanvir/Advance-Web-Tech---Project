@@ -137,4 +137,26 @@ export class NotificationsService {
       message: "All notifications marked as read",
     };
   }
+
+  /** Clears unread message notifications once their thread is opened. */
+  async markConversationNotificationsRead(
+    userId: string,
+    conversationId: string,
+  ) {
+    const now = new Date();
+    const result = await this.notifications
+      .createQueryBuilder()
+      .update(Notification)
+      .set({ isRead: true, readAt: now })
+      .where("user_id = :userId", { userId })
+      .andWhere("type = :type", { type: NotificationType.NEW_MESSAGE })
+      .andWhere("reference_type = :referenceType", {
+        referenceType: "CONVERSATION",
+      })
+      .andWhere("reference_id = :conversationId", { conversationId })
+      .andWhere("is_read = false")
+      .execute();
+
+    return { updatedCount: result.affected ?? 0 };
+  }
 }

@@ -20,12 +20,16 @@ import { UpdateEducationDto } from "./dto/update-education.dto";
 import { PortfolioItem } from "./entities/portfolio-item.entity";
 import { CreatePortfolioItemDto } from "./dto/create-portfolio-item.dto";
 import { UpdatePortfolioItemDto } from "./dto/update-portfolio-item.dto";
+import { User } from "@/modules/users/entities/user.entity";
 
 @Injectable()
 export class ProfilesService {
   constructor(
     @InjectRepository(ProfessionalProfile)
     private readonly profileRepository: Repository<ProfessionalProfile>,
+
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
 
     @InjectRepository(Experience)
     private readonly experienceRepository: Repository<Experience>,
@@ -103,6 +107,72 @@ export class ProfilesService {
     Object.assign(profile, updateProfileDto);
 
     return this.profileRepository.save(profile);
+  }
+
+  /**
+   * Public view of a person's professional profile. Only fields meant for
+   * outsiders are returned: no email, resume URL, role, or account status.
+   */
+  async findPublicProfile(userId: string) {
+    const user = await this.userRepository.findOne({
+      where: { id: userId },
+      select: { id: true, fullName: true, createdAt: true },
+    });
+
+    if (!user) {
+      throw new NotFoundException("User not found.");
+    }
+
+    const publicUser = {
+      id: user.id,
+      fullName: user.fullName,
+      createdAt: user.createdAt,
+    };
+
+    const profile = await this.profileRepository.findOne({
+      where: { user: { id: userId } },
+    });
+
+    if (!profile) {
+      return { user: publicUser, profile: null };
+    }
+
+    const [experiences, educations, portfolioItems] = await Promise.all([
+      this.experienceRepository.find({
+        where: { profile: { user: { id: userId } } },
+        order: { createdAt: "DESC" },
+      }),
+      this.educationRepository.find({
+        where: { profile: { user: { id: userId } } },
+        order: { createdAt: "DESC" },
+      }),
+      this.portfolioItemRepository.find({
+        where: { profile: { user: { id: userId } } },
+        order: { createdAt: "DESC" },
+      }),
+    ]);
+
+    experiences.sort((a, b) => b.startDate.localeCompare(a.startDate));
+    educations.sort((a, b) => {
+      if (!a.startDate && !b.startDate) return 0;
+      if (!a.startDate) return 1;
+      if (!b.startDate) return -1;
+      return b.startDate.localeCompare(a.startDate);
+    });
+
+    return {
+      user: publicUser,
+      profile: {
+        headline: profile.headline,
+        bio: profile.bio,
+        location: profile.location,
+        createdAt: profile.createdAt,
+        updatedAt: profile.updatedAt,
+        experiences,
+        educations,
+        portfolioItems,
+      },
+    };
   }
 
 

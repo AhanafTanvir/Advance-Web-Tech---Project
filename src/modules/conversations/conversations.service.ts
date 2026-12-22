@@ -495,6 +495,10 @@ export class ConversationsService {
 
     participant.lastReadAt = new Date();
     await this.participants.save(participant);
+    await this.notificationsService.markConversationNotificationsRead(
+      userId,
+      conversationId,
+    );
 
     return {
       data: items.map((m) => this.mapMessage(m)),

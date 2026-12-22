@@ -34,6 +34,13 @@ export class JobsController {
     return this.service.findAll(filters);
   }
 
+  // Added: sidebar counts. Static route MUST be before /:id.
+  @Get("facets")
+  @ApiOperation({ summary: "Counts and salary bounds for the job board filters" })
+  facets() {
+    return this.service.facets();
+  }
+
   // Static route MUST be before /:id.
   @Get("mine")
   @UseGuards(JwtGuard, RolesGuard)

@@ -11,11 +11,14 @@ import { PortfolioItem } from "./entities/portfolio-item.entity";
 
 import { ProfilesService } from "./profiles.service";
 import { ProfilesController } from "./profiles.controller";
+import { PublicProfilesController } from "./public-profiles.controller";
+import { User } from "@/modules/users/entities/user.entity";
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([
       ProfessionalProfile,
+      User,
       Skill,
       ProfileSkill,
       Experience,
@@ -23,7 +26,7 @@ import { ProfilesController } from "./profiles.controller";
       PortfolioItem,
     ]),
   ],
-  controllers: [ProfilesController],
+  controllers: [ProfilesController, PublicProfilesController],
   providers: [ProfilesService],
   exports: [ProfilesService, TypeOrmModule],
 })

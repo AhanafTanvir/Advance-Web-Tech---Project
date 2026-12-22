@@ -2,6 +2,7 @@
 import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 
+import { NotificationsModule } from "@/modules/notifications/notifications.module";
 import { ProposalsController } from "./proposals.controller";
 import { ProposalsService } from "./proposals.service";
 
@@ -18,6 +19,7 @@ import { User } from "@/modules/users/entities/user.entity";
       Project,
       User,
     ]),
+    NotificationsModule,
   ],
   controllers: [ProposalsController],
   providers: [ProposalsService],

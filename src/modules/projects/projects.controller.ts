@@ -64,6 +64,17 @@ export class ProjectsController {
     return this.projectsService.update(id, dto, user);
   }
 
+  // OWNER / ADMIN: Publish a draft project
+  @Patch(":id/publish")
+  @UseGuards(JwtGuard, RolesGuard)
+  @Roles(Role.EMPLOYER, Role.ADMIN)
+  publish(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.projectsService.publish(id, user);
+  }
+
   // OWNER / ADMIN: Close project
   @Patch(":id/close")
   @UseGuards(JwtGuard, RolesGuard)

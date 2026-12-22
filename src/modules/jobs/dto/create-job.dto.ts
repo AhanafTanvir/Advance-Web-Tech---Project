@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsDateString, IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, MinLength } from "class-validator";
-import { JobStatus, JobType } from "../entities/job.entity";
+import { IsDateString, IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, Min, MinLength, IsNumber, Max } from "class-validator";
+import { ExperienceLevel, JobStatus, JobType, SalaryPeriod } from "../entities/job.entity";
 
 export class CreateJobDto {
   @ApiProperty({ description: "UUID of the employer's organization" })
@@ -37,4 +37,41 @@ export class CreateJobDto {
   @IsOptional()
   @IsDateString()
   deadline?: string;
+
+  // Added: optional compensation and taxonomy fields.
+  @ApiPropertyOptional({ example: 60000 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(9999999999.99)
+  salaryMin?: number;
+
+  @ApiPropertyOptional({ example: 90000 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(9999999999.99)
+  salaryMax?: number;
+
+  @ApiPropertyOptional({ example: "USD" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(3)
+  salaryCurrency?: string;
+
+  @ApiPropertyOptional({ enum: SalaryPeriod })
+  @IsOptional()
+  @IsEnum(SalaryPeriod)
+  salaryPeriod?: SalaryPeriod;
+
+  @ApiPropertyOptional({ enum: ExperienceLevel })
+  @IsOptional()
+  @IsEnum(ExperienceLevel)
+  experienceLevel?: ExperienceLevel;
+
+  @ApiPropertyOptional({ example: "Engineering" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  category?: string;
 }

@@ -174,8 +174,8 @@ export class EngagementsService {
       NotificationType.MILESTONE_UPDATED,
       "New milestone added",
       `Milestone "${savedMilestone.title}" was added to the engagement.`,
-      "MILESTONE",
-      savedMilestone.id,
+      "ENGAGEMENT",
+      engagement.id,
     );
     return savedMilestone;
   }
@@ -210,8 +210,8 @@ export class EngagementsService {
       NotificationType.MILESTONE_UPDATED,
       "Milestone status updated",
       `Milestone "${savedMilestone.title}" status changed to ${savedMilestone.status}.`,
-      "MILESTONE",
-      savedMilestone.id,
+      "ENGAGEMENT",
+      engagement.id,
     );
     return savedMilestone;
   }
@@ -296,8 +296,8 @@ export class EngagementsService {
         NotificationType.REVIEW_RECEIVED,
         "New review received",
         `You received a ${savedReview.rating}-star review for a completed engagement.`,
-        "REVIEW",
-        savedReview.id,
+        "ENGAGEMENT",
+        engagement.id,
       );
       return savedReview;
     } catch (error: unknown) {
